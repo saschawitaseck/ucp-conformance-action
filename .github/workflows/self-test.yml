@@ -1,0 +1,128 @@
+# Copyright 2026 Sascha Witaseck
+# SPDX-License-Identifier: Apache-2.0
+#
+# The action must pass a conforming server and fail a broken one. Both run
+# against the official Python sample server ("flower shop"); the broken one
+# sits behind test/fault_proxy.py, which answers a conflicting idempotent
+# retry with 200 instead of 409.
+name: self-test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SIMULATION_SECRET: self-test-secret
+  DATABASE_PATH: /tmp/ucp_self_test
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        run: shellcheck scripts/run.sh
+      - name: fault proxy compiles
+        run: python3 -m py_compile test/fault_proxy.py
+
+  conformance:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [conforming, broken]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Check out the official sample server
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: Universal-Commerce-Protocol/samples
+          path: samples
+          persist-credentials: false
+
+      - name: Check out the suite's fixtures
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: Universal-Commerce-Protocol/conformance
+          ref: d4c1f174ae0c3a599502f8e0a969509600b490af
+          path: suite-fixtures
+          sparse-checkout: shopping/fixtures/flower_shop
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+
+      - name: Start the sample server on :8182
+        run: |
+          uv python install 3.12
+          rm -rf "$DATABASE_PATH" && mkdir -p "$DATABASE_PATH"
+          uv run --directory samples/rest/python/server import_csv.py \
+            --products_db_path="$DATABASE_PATH/products.db" \
+            --transactions_db_path="$DATABASE_PATH/transactions.db" \
+            --data_dir="$GITHUB_WORKSPACE/suite-fixtures/shopping/fixtures/flower_shop"
+          uv run --directory samples/rest/python/server server.py \
+            --products_db_path="$DATABASE_PATH/products.db" \
+            --transactions_db_path="$DATABASE_PATH/transactions.db" \
+            --port=8182 --simulation_secret="$SIMULATION_SECRET" &
+          for _ in $(seq 1 60); do
+            curl -sf http://localhost:8182/.well-known/ucp >/dev/null && exit 0
+            sleep 1
+          done
+          echo "sample server did not start" && exit 1
+
+      - name: Start the fault proxy on :8183
+        if: matrix.case == 'broken'
+        run: |
+          python3 test/fault_proxy.py --listen 8183 --upstream http://localhost:8182 &
+          for _ in $(seq 1 20); do
+            curl -sf http://localhost:8183/.well-known/ucp >/dev/null && exit 0
+            sleep 0.5
+          done
+          exit 1
+
+      - name: Run the action
+        id: ucp
+        uses: ./
+        continue-on-error: ${{ matrix.case == 'broken' }}
+        with:
+          server-url: ${{ matrix.case == 'broken' && 'http://localhost:8183' || 'http://localhost:8182' }}
+          simulation-secret: ${{ env.SIMULATION_SECRET }}
+          # The sample's own input: it lists the payment-handler URLs the
+          # sample advertises before their owners publish them.
+          conformance-input: suite-fixtures/shopping/fixtures/flower_shop/conformance_input.json
+
+      - name: The verdict matches the server
+        env:
+          CASE: ${{ matrix.case }}
+          OUTCOME: ${{ steps.ucp.outcome }}
+          PASSED: ${{ steps.ucp.outputs.passed }}
+          FAILURES: ${{ steps.ucp.outputs.failures }}
+          ERRORS: ${{ steps.ucp.outputs.errors }}
+          REPORT: ${{ steps.ucp.outputs.report-dir }}
+        run: |
+          echo "case=$CASE outcome=$OUTCOME passed=$PASSED failures=$FAILURES errors=$ERRORS"
+          test -s "$REPORT/matrix.md"
+          if [ "$CASE" = conforming ]; then
+            test "$OUTCOME" = success && test "$FAILURES" = 0 && test "$ERRORS" = 0 && test "$PASSED" -gt 0
+          else
+            test "$OUTCOME" = failure && test "$FAILURES" -gt 0
+          fi
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ucp-conformance-${{ matrix.case }}
+          path: ${{ steps.ucp.outputs.report-dir }}
+          if-no-files-found: ignore

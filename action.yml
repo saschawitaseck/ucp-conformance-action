@@ -1,0 +1,116 @@
+# Copyright 2026 Sascha Witaseck
+# SPDX-License-Identifier: Apache-2.0
+name: UCP conformance (official suite)
+description: >-
+  Run the official Universal Commerce Protocol conformance suite against a
+  UCP server URL, gate the job on it, and write a spec-rule report.
+author: saschawitaseck
+branding:
+  icon: check-circle
+  color: blue
+
+inputs:
+  server-url:
+    description: Base URL of the UCP server under test, reachable from the runner.
+    required: true
+  suite:
+    description: all, core, common, shopping, a comma-separated mix, or one test module.
+    default: all
+  conformance-ref:
+    description: >-
+      Commit, tag or branch of Universal-Commerce-Protocol/conformance. Pinned
+      by default so a new upstream test never turns your build red unannounced.
+    default: d4c1f174ae0c3a599502f8e0a969509600b490af
+  conformance-repo:
+    description: Git URL of the suite, for forks.
+    default: https://github.com/Universal-Commerce-Protocol/conformance
+  target-dir:
+    description: Folder with a target.json (the runner's --target_dir), relative to your repository.
+    default: ""
+  conformance-input:
+    description: Conformance input JSON describing your server. Default is the bundled flower shop.
+    default: ""
+  fixture-config:
+    description: Test fixtures JSON. Default is the bundled flower shop.
+    default: ""
+  test-data-dir:
+    description: Directory of CSV test data. Default is the bundled flower shop.
+    default: ""
+  discovery-url:
+    description: Discovery profile URL or path, if not at SERVER_URL/.well-known/ucp.
+    default: ""
+  simulation-secret:
+    description: Secret for the server's simulation endpoints. Pass it from a secret.
+    default: ""
+  requirements-check:
+    description: strict, warn or off (the runner's --requirements_check).
+    default: strict
+  version-gating:
+    description: on or off. Empty keeps the runner's default.
+    default: ""
+  extra-args:
+    description: More runner flags, space-separated (for example "-k checkout -v").
+    default: ""
+  fail-on-failure:
+    description: Fail the step when the suite fails. Set false to report only.
+    default: "true"
+  python-version:
+    description: Python used to run the suite.
+    default: "3.12"
+
+outputs:
+  exit-code:
+    description: The runner's exit code.
+    value: ${{ steps.run.outputs.exit-code }}
+  executed:
+    description: Tests executed.
+    value: ${{ steps.run.outputs.executed }}
+  passed:
+    description: Tests passed.
+    value: ${{ steps.run.outputs.passed }}
+  failures:
+    description: Tests failed.
+    value: ${{ steps.run.outputs.failures }}
+  errors:
+    description: Tests that errored.
+    value: ${{ steps.run.outputs.errors }}
+  skipped:
+    description: Tests skipped.
+    value: ${{ steps.run.outputs.skipped }}
+  report-dir:
+    description: Folder with matrix.md, matrix.html and matrix.json (spec rules and their results).
+    value: ${{ steps.run.outputs.report-dir }}
+  suite-sha:
+    description: Commit of the conformance suite that ran.
+    value: ${{ steps.run.outputs.suite-sha }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install uv
+      uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+      with:
+        enable-cache: false
+
+    - name: Run UCP conformance
+      id: run
+      shell: bash
+      # Inputs reach the script only through the environment, never through
+      # template expansion inside the script.
+      env:
+        UCP_SERVER_URL: ${{ inputs.server-url }}
+        UCP_SUITE: ${{ inputs.suite }}
+        UCP_CONFORMANCE_REF: ${{ inputs.conformance-ref }}
+        UCP_CONFORMANCE_REPO: ${{ inputs.conformance-repo }}
+        UCP_TARGET_DIR: ${{ inputs.target-dir }}
+        UCP_CONFORMANCE_INPUT: ${{ inputs.conformance-input }}
+        UCP_FIXTURE_CONFIG: ${{ inputs.fixture-config }}
+        UCP_TEST_DATA_DIR: ${{ inputs.test-data-dir }}
+        UCP_DISCOVERY_URL: ${{ inputs.discovery-url }}
+        UCP_SIMULATION_SECRET: ${{ inputs.simulation-secret }}
+        UCP_REQUIREMENTS_CHECK: ${{ inputs.requirements-check }}
+        UCP_VERSION_GATING: ${{ inputs.version-gating }}
+        UCP_EXTRA_ARGS: ${{ inputs.extra-args }}
+        UCP_FAIL_ON_FAILURE: ${{ inputs.fail-on-failure }}
+        UCP_PYTHON: ${{ inputs.python-version }}
+      run: '"$GITHUB_ACTION_PATH/scripts/run.sh"'
