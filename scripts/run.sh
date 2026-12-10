@@ -2,7 +2,7 @@
 # Copyright 2026 Sascha Witaseck
 # SPDX-License-Identifier: Apache-2.0
 #
-# Run the official UCP conformance suite against one server.
+# Run the UCP project's conformance suite against one server.
 # Every option comes from an environment variable (set by action.yml), so the
 # same script runs in GitHub Actions and on a laptop.
 set -euo pipefail
@@ -20,11 +20,24 @@ abs() {
   if [[ "$1" == /* ]]; then printf '%s' "$1"; else printf '%s/%s' "$CALLER_DIR" "$1"; fi
 }
 
+# Known before anything can fail, so an upload step after a failed run still
+# gets a path.
+echo "report-dir=$REPORT_DIR" >>"${GITHUB_OUTPUT:-/dev/null}"
+
 echo "::group::Fetch conformance suite at $REF"
 rm -rf "$WORK/suite"
 mkdir -p "$WORK/suite"
 git -C "$WORK/suite" init -q
-git -C "$WORK/suite" fetch -q --depth 1 "$REPO" "$REF"
+# git can fetch a full commit SHA, a tag or a branch, but not an abbreviated
+# SHA. Check only after a failed fetch, so a tag like "20260408" still works.
+if ! git -C "$WORK/suite" fetch -q --depth 1 "$REPO" "$REF"; then
+  if [[ "$REF" =~ ^[0-9a-f]{7,39}$ ]]; then
+    echo "::error::conformance-ref '$REF' looks like a short commit SHA; give all 40 characters" >&2
+  else
+    echo "::error::could not fetch conformance-ref '$REF' from $REPO" >&2
+  fi
+  exit 2
+fi
 git -C "$WORK/suite" checkout -q FETCH_HEAD
 SUITE_SHA="$(git -C "$WORK/suite" rev-parse HEAD)"
 echo "conformance $SUITE_SHA"
@@ -74,7 +87,6 @@ skipped="$(count 'Skipped')"
   echo "failures=${failures:-0}"
   echo "errors=${errors:-0}"
   echo "skipped=${skipped:-0}"
-  echo "report-dir=$REPORT_DIR"
   echo "suite-sha=$SUITE_SHA"
 } >>"${GITHUB_OUTPUT:-/dev/null}"
 

@@ -1,9 +1,9 @@
 # ucp-conformance-action
 
-A GitHub Action that runs the **official**
-[Universal Commerce Protocol conformance suite](https://github.com/Universal-Commerce-Protocol/conformance)
-against any UCP server URL and fails the job when the server breaks a tested
-rule.
+An unofficial GitHub Action that runs the UCP project's own
+[conformance suite](https://github.com/Universal-Commerce-Protocol/conformance),
+the one its CI runs, against any UCP server URL. The job fails when the server
+breaks a tested rule.
 
 It does not reimplement any check. It fetches the suite at a pinned commit,
 installs it with the published `ucp-sdk` from PyPI (no `python-sdk` or
@@ -11,7 +11,9 @@ installs it with the published `ucp-sdk` from PyPI (no `python-sdk` or
 outputs, a step summary and the suite's spec-rule report
 (`matrix.md`, `matrix.html`, `matrix.json`).
 
-Unofficial: not affiliated with or endorsed by the UCP project.
+Not affiliated with or endorsed by the UCP project. If you want an
+independent suite rather than the project's own, see
+[spck-conformance-action](https://github.com/vishkaty/spck-conformance-action).
 
 ## Usage
 
@@ -29,6 +31,7 @@ jobs:
         with:
           server-url: http://localhost:8182
           conformance-input: ucp/conformance_input.json   # your server's values
+          fixture-config: ucp/test_fixtures.json          # your items, codes, customers
           test-data-dir: ucp/test_data                     # payment_instruments.csv, addresses.csv
           simulation-secret: ${{ secrets.UCP_SIMULATION_SECRET }}
 
@@ -39,11 +42,17 @@ jobs:
           path: ${{ steps.ucp.outputs.report-dir }}
 ```
 
-Paths are relative to your repository. Without `conformance-input`,
-`fixture-config` and `test-data-dir`, the suite uses its bundled flower-shop
-sample data, which only fits the
-[official sample server](https://github.com/Universal-Commerce-Protocol/samples).
-See the suite's README for what each file holds.
+Paths are relative to your repository. The suite's README explains what each
+file holds. Set all three for your own server. Without `fixture-config` and
+`test-data-dir`, the shopping tests use the bundled flower shop data, which
+only fits the
+[UCP sample server](https://github.com/Universal-Commerce-Protocol/samples).
+Without `conformance-input`, at the pinned commit the core tests read no input
+at all, so even the sample server fails `test_discovery_urls` on the payment
+handler URLs the flower shop input allowlists.
+
+The simulation secret is sent to `server-url`, so use a test-only value.
+Workflows triggered by pull requests from forks get no secrets.
 
 ## Inputs
 
@@ -51,17 +60,17 @@ See the suite's README for what each file holds.
 |---|---|---|
 | `server-url` | required | Base URL of the server, reachable from the runner |
 | `suite` | `all` | `all`, `core`, `common`, `shopping`, a comma-separated mix, or one test module |
-| `conformance-ref` | `d4c1f17…` | Suite commit, tag or branch. Pinned, so upstream changes reach you when you bump it |
-| `conformance-repo` | official repo | Git URL of the suite, for forks |
+| `conformance-ref` | `d4c1f174ae0c…` | Full 40-character commit SHA, tag or branch of the suite. Pinned, so upstream changes reach you when you bump it. A short SHA is refused |
+| `conformance-repo` | the UCP conformance repo | Git URL of the suite, for forks |
 | `target-dir` | | Folder with a `target.json` (the runner's `--target_dir`) |
-| `conformance-input` | bundled sample | Conformance input JSON for your server |
+| `conformance-input` | none | Conformance input JSON for your server (see above) |
 | `fixture-config` | bundled sample | Test fixtures JSON |
 | `test-data-dir` | bundled sample | CSV test data directory |
 | `discovery-url` | | Discovery profile, if not at `/.well-known/ucp` |
 | `simulation-secret` | | Secret for simulation endpoints; pass it from a secret |
 | `requirements-check` | `strict` | `strict`, `warn` or `off` |
 | `version-gating` | runner default | `on` or `off` |
-| `extra-args` | | More runner flags, space-separated, e.g. `-k checkout -v` |
+| `extra-args` | | More runner flags, split on whitespace with no quoting, e.g. `-k checkout -v` |
 | `fail-on-failure` | `true` | `false` reports without failing the step |
 | `python-version` | `3.12` | Python for the suite |
 
@@ -73,7 +82,7 @@ See the suite's README for what each file holds.
 ## How it is tested
 
 [`self-test.yml`](.github/workflows/self-test.yml) runs the action twice
-against the official Python sample server:
+against the UCP Python sample server:
 
 - **conforming**: the sample server as is. The action must pass with no
   failures.
@@ -81,7 +90,7 @@ against the official Python sample server:
   which changes one thing: a reused `Idempotency-Key` with a different body
   gets `200` instead of `409`. The action must fail.
 
-A gate that cannot fail proves nothing, so both directions are checked.
+Both directions are checked, so the gate is shown to fail when it should.
 Captured local runs of `scripts/run.sh` (suite `d4c1f17`, samples `389b9ef`):
 
 | Case | Executed | Passed | Failures | Errors | Skipped | Exit |
@@ -99,7 +108,9 @@ The three failures are exactly the idempotency tests
 (`UCP_SERVER_URL`, `UCP_SUITE`, `UCP_CONFORMANCE_INPUT`, …), so
 
 ```bash
-UCP_SERVER_URL=http://localhost:8182 ./scripts/run.sh
+UCP_SERVER_URL=http://localhost:8182 \
+UCP_CONFORMANCE_INPUT=ucp/conformance_input.json \
+  ./scripts/run.sh
 ```
 
 runs the same thing on a laptop. It needs `git` and
@@ -108,8 +119,12 @@ runs the same thing on a laptop. It needs `git` and
 ## Security
 
 Inputs reach the script only through environment variables, never through
-`${{ }}` expansion inside shell code. Third-party actions are pinned to
-commit SHAs.
+`${{ }}` expansion inside shell code, and `extra-args` is split, not
+evaluated. The actions this action and its self-test use are pinned to commit
+SHAs. The snippet above uses version tags for readability; pin them too if
+your policy asks for it. The action runs the suite code it fetches from
+`conformance-repo` at `conformance-ref`, so only point those at code you
+trust.
 
 ## License
 

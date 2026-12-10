@@ -1,9 +1,9 @@
 # Copyright 2026 Sascha Witaseck
 # SPDX-License-Identifier: Apache-2.0
-name: UCP conformance (official suite)
+name: Run the UCP conformance suite
 description: >-
-  Run the official Universal Commerce Protocol conformance suite against a
-  UCP server URL, gate the job on it, and write a spec-rule report.
+  Unofficial. Run the UCP project's conformance suite against a UCP server,
+  gate the job on it and write a spec-rule report.
 author: saschawitaseck
 branding:
   icon: check-circle
@@ -18,8 +18,9 @@ inputs:
     default: all
   conformance-ref:
     description: >-
-      Commit, tag or branch of Universal-Commerce-Protocol/conformance. Pinned
-      by default so a new upstream test never turns your build red unannounced.
+      Full 40-character commit SHA, tag or branch of
+      Universal-Commerce-Protocol/conformance. Pinned by default so a new
+      upstream test never turns your build red unannounced.
     default: d4c1f174ae0c3a599502f8e0a969509600b490af
   conformance-repo:
     description: Git URL of the suite, for forks.
@@ -28,7 +29,10 @@ inputs:
     description: Folder with a target.json (the runner's --target_dir), relative to your repository.
     default: ""
   conformance-input:
-    description: Conformance input JSON describing your server. Default is the bundled flower shop.
+    description: >-
+      Conformance input JSON describing your server. Set it: without it the
+      core tests read no input (only the shopping tests fall back to the
+      bundled flower shop).
     default: ""
   fixture-config:
     description: Test fixtures JSON. Default is the bundled flower shop.
@@ -49,7 +53,9 @@ inputs:
     description: on or off. Empty keeps the runner's default.
     default: ""
   extra-args:
-    description: More runner flags, space-separated (for example "-k checkout -v").
+    description: >-
+      More runner flags, split on whitespace with no quoting (for example
+      "-k checkout -v").
     default: ""
   fail-on-failure:
     description: Fail the step when the suite fails. Set false to report only.
