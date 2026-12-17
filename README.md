@@ -15,7 +15,9 @@ Not affiliated with or endorsed by the UCP project. If you want an
 independent suite rather than the project's own, see
 [spck-conformance-action](https://github.com/vishkaty/spck-conformance-action).
 
-## Usage
+## Quick start
+
+You need a UCP server running on the workflow runner, plus that server's conformance input and fixture files. Add this job to the workflow:
 
 ```yaml
 jobs:
@@ -54,13 +56,17 @@ handler URLs the flower shop input allowlists.
 The simulation secret is sent to `server-url`, so use a test-only value.
 Workflows triggered by pull requests from forks get no secrets.
 
+## Status
+
+`v1` is the current release. `conformance-ref` is pinned to suite commit `d4c1f17`, so upstream changes reach you only when you bump it. The two captured runs in the table below (conforming and broken, suite `d4c1f17`) are in [`evidence/`](evidence/).
+
 ## Inputs
 
 | Input | Default | What |
 |---|---|---|
 | `server-url` | required | Base URL of the server, reachable from the runner |
 | `suite` | `all` | `all`, `core`, `common`, `shopping`, a comma-separated mix, or one test module |
-| `conformance-ref` | `d4c1f174ae0c…` | Full 40-character commit SHA, tag or branch of the suite. Pinned, so upstream changes reach you when you bump it. A short SHA is refused |
+| `conformance-ref` | `d4c1f174ae0c3a599502f8e0a969509600b490af` | Full 40-character commit SHA, tag or branch of the suite. Pinned, so upstream changes reach you when you bump it. A short SHA is refused |
 | `conformance-repo` | the UCP conformance repo | Git URL of the suite, for forks |
 | `target-dir` | | Folder with a `target.json` (the runner's `--target_dir`) |
 | `conformance-input` | none | Conformance input JSON for your server (see above) |
@@ -98,8 +104,12 @@ Captured local runs of `scripts/run.sh` (suite `d4c1f17`, samples `389b9ef`):
 | conforming | 115 | 90 | 0 | 0 | 22 | 0 |
 | broken | 115 | 87 | 3 | 0 | 22 | 1 |
 
-The three failures are exactly the idempotency tests
-(`test_idempotency_create`, `_update`, `_complete`). Full summaries are in
+Executed includes 3 tests the suite marks not applicable, so passed,
+failures, errors and skipped add up to 112, not 115. The three failures
+are exactly the idempotency tests
+(`test_idempotency_create`, `_update`, `_complete`). At `d4c1f17` these tests
+cite no catalog rule, so the spec-rule report shows 0 failed rules even
+for the broken run; the job fails on the test results. Full summaries are in
 [`evidence/`](evidence/).
 
 ## Run it without GitHub
@@ -128,5 +138,4 @@ trust.
 
 ## License
 
-Apache-2.0. Made by Sascha Witaseck at [Carver](https://meetcarver.com),
-whose goal is to be the thing every local business runs on.
+Apache-2.0. Made by Sascha Witaseck, who is building [Carver](https://meetcarver.com) for local business owners, starting with wedding venues.
