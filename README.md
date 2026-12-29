@@ -15,6 +15,12 @@ Not affiliated with or endorsed by the UCP project. If you want an
 independent suite rather than the project's own, see
 [spck-conformance-action](https://github.com/vishkaty/spck-conformance-action).
 
+## Try it on the official sample
+
+You do not need your own UCP server for a first run. Copy [`examples/sample-server.yml`](examples/sample-server.yml) to `.github/workflows/sample-server.yml` in a repository you own, open the Actions tab, and run **UCP sample server**. That workflow starts the official UCP Python sample server with the flower shop fixtures, then runs this action against it. The sample secret in the file is only for that local sample server.
+
+The same sample is what [`self-test.yml`](.github/workflows/self-test.yml) uses. On the latest self-test, the conforming sample passed and the deliberately broken copy failed, which is the check this action is for.
+
 ## Quick start
 
 You need a UCP server running on the workflow runner, plus that server's conformance input and fixture files. Add this job to the workflow:

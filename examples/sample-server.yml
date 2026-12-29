@@ -1,0 +1,59 @@
+# Try this action against the official UCP Python sample server ("flower shop").
+# Copy this file to .github/workflows/sample-server.yml in a repository you own,
+# then open the Actions tab and run "UCP sample server".
+# The sample data is the flower shop fixture from the conformance suite.
+name: UCP sample server
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SIMULATION_SECRET: sample-only-secret
+  DATABASE_PATH: /tmp/ucp_sample
+
+jobs:
+  conforming:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: Universal-Commerce-Protocol/samples
+          path: samples
+          persist-credentials: false
+
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: Universal-Commerce-Protocol/conformance
+          ref: d4c1f174ae0c3a599502f8e0a969509600b490af
+          path: suite-fixtures
+          sparse-checkout: shopping/fixtures/flower_shop
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+
+      - name: Start the sample server on :8182
+        run: |
+          uv python install 3.12
+          rm -rf "$DATABASE_PATH" && mkdir -p "$DATABASE_PATH"
+          uv run --directory samples/rest/python/server import_csv.py \
+            --products_db_path="$DATABASE_PATH/products.db" \
+            --transactions_db_path="$DATABASE_PATH/transactions.db" \
+            --data_dir="$GITHUB_WORKSPACE/suite-fixtures/shopping/fixtures/flower_shop"
+          uv run --directory samples/rest/python/server server.py \
+            --products_db_path="$DATABASE_PATH/products.db" \
+            --transactions_db_path="$DATABASE_PATH/transactions.db" \
+            --port=8182 --simulation_secret="$SIMULATION_SECRET" &
+          for _ in $(seq 1 60); do
+            curl -sf http://localhost:8182/.well-known/ucp >/dev/null && exit 0
+            sleep 1
+          done
+          echo "sample server did not start" && exit 1
+
+      - uses: saschawitaseck/ucp-conformance-action@v1
+        with:
+          server-url: http://localhost:8182
+          simulation-secret: ${{ env.SIMULATION_SECRET }}
+          conformance-input: suite-fixtures/shopping/fixtures/flower_shop/conformance_input.json
