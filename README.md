@@ -144,4 +144,4 @@ trust.
 
 ## License
 
-Apache-2.0. Made by Sascha Witaseck, who is building [Carver](https://meetcarver.com), the all-in-one platform local businesses run on, starting with wedding venues.
+Apache-2.0. Made by Sascha Witaseck, who is building [Carver](https://meetcarver.com), the all-in-one platform local businesses run on.
